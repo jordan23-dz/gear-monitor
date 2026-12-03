@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 돋보기 + 그물 무늬: 불법어구 감시 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="27" android:translateY="27">
+        <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="4"
+            android:pathData="M24,6a18,18 0,1 0,0.01 0z" />
+        <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="2"
+            android:pathData="M12,16L36,16M10,24L38,24M12,32L36,32M18,8L18,40M24,6L24,42M30,8L30,40" />
+        <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="6"
+            android:strokeLineCap="round" android:pathData="M37,37L50,50" />
+    </group>
+</vector>

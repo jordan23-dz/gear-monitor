@@ -1,0 +1,52 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'kr.gearmonitor.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "kr.gearmonitor.app"
+        minSdk 29          // 안드로이드 10 이상
+        targetSdk 35
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+        encoding 'UTF-8'
+    }
+
+    // 서명 키: APK_만들기.bat 또는 GitHub 빌드가 환경변수로 알려줌.
+    // 항상 같은 키로 서명해야 휴대폰에서 '업데이트'가 되고 수집 자료가 유지됩니다.
+    def ksPath = System.getenv("GEAR_KEYSTORE")
+    signingConfigs {
+        if (ksPath) {
+            gear {
+                storeFile file(ksPath)
+                storePassword System.getenv("GEAR_KEYSTORE_PASS")
+                keyAlias "gearmonitor"
+                keyPassword System.getenv("GEAR_KEYSTORE_PASS")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // 서명 키가 없으면(Android Studio에서 그냥 빌드) 개발용 키로 서명해 설치는 되게 함
+            signingConfig ksPath ? signingConfigs.gear : signingConfigs.debug
+        }
+    }
+}
+
+// 외부 라이브러리 없음(안드로이드 기본 기능만 사용)
+dependencies {
+}

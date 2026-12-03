@@ -1,0 +1,45 @@
+# GitHub에서 APK 만들기: 저장소의 Actions 탭 → "APK 빌드" → Run workflow → 끝나면 Artifacts에서 내려받기
+name: APK 빌드
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # 서명 키(선택): 저장소 Settings → Secrets and variables → Actions 에
+      #   GEAR_KEYSTORE_B64  : 서명 키 파일(.jks)을 base64로 바꾼 값
+      #   GEAR_KEYSTORE_PASS : 서명 키 비밀번호
+      # 를 넣어 두면 항상 같은 키로 서명됩니다(업데이트 설치 가능). 없으면 개발용 키로 서명됩니다.
+      - name: 서명 키 준비
+        env:
+          KS_B64: ${{ secrets.GEAR_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/gear.jks"
+            echo "GEAR_KEYSTORE=$RUNNER_TEMP/gear.jks" >> "$GITHUB_ENV"
+          else
+            echo "서명 키가 없어 개발용 키로 서명합니다. 이렇게 만든 APK는 다음 빌드로 '업데이트'할 수 없습니다."
+          fi
+
+      - name: 빌드
+        env:
+          GEAR_KEYSTORE_PASS: ${{ secrets.GEAR_KEYSTORE_PASS }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GearMonitor-apk
+          path: app/build/outputs/apk/release/*.apk

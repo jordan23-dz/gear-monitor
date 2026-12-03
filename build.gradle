@@ -1,0 +1,4 @@
+// 불법어구 온라인 유통 모니터링 — 안드로이드 앱
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+}
