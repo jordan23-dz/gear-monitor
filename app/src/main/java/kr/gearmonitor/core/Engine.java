@@ -253,6 +253,10 @@ public final class Engine {
             }
             List<Map<String, Object>> summary = new ArrayList<>();
             networkDown = null;
+            // 진행률: 전체 (수집기 × 검색어) 단계 중 끝난 단계 수
+            int total = 0, done = 0;
+            for (Search.Collector c : cols)
+                total += queries.size() - (resume != null && c.label().equals(resume.get("label")) ? Json.num(resume.get("index"), 0) : 0);
             for (Search.Collector col : cols) {
                 int startI = resume != null && col.label().equals(resume.get("label")) ? Json.num(resume.get("index"), 0) : 0;
                 String started = Store.now();
@@ -262,7 +266,9 @@ public final class Engine {
                 for (int i = 0; i < queries.size(); i++) {
                     if (i < startI) continue;
                     String q = queries.get(i);
-                    progress = Json.of("running", true, "message", col.label() + ": '" + q + "' (" + (i + 1) + "/" + queries.size() + ")");
+                    progress = Json.of("running", true, "message", col.label() + ": '" + q + "' (" + (i + 1) + "/" + queries.size() + ")",
+                            "done", done, "total", total, "percent", done * 100 / Math.max(1, total));
+                    done++;
                     List<Map<String, Object>> items;
                     try {
                         items = col.collect(q);
@@ -307,7 +313,8 @@ public final class Engine {
                         + (skippedNonSale - sk0) + "건, 오류 " + errors.size());
                 if (networkDown != null) break;
             }
-            progress = Json.of("running", false, "message", (networkDown != null ? "인터넷 연결 오류로 중단 " : "완료 ") + Store.now(), "summary", summary);
+            progress = Json.of("running", false, "message", (networkDown != null ? "인터넷 연결 오류로 중단 " : "완료 ") + Store.now(), "summary", summary,
+                    "done", done, "total", total, "percent", networkDown != null ? done * 100 / Math.max(1, total) : 100);
             return summary;
         } catch (Exception e) {
             progress = Json.of("running", false, "message", "오류: " + e.getMessage());
