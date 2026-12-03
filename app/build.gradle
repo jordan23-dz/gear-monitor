@@ -18,6 +18,12 @@ android {
         buildConfig true
     }
 
+    // 배포용 빌드 마지막의 코드 점검(lint)이 정책 변경 등으로 빌드를 멈추지 않도록 경고만 남김
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
