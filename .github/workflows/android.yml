@@ -1,58 +1,49 @@
-plugins {
-    id 'com.android.application'
-}
+# GitHub에서 APK 만들기
+# 저장소 Actions 탭 → "APK 빌드" → Run workflow → 끝나면 아래 Artifacts의 GearMonitor-apk 내려받기
+name: APK 빌드
 
-android {
-    namespace 'kr.gearmonitor.app'
-    compileSdk 35
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
 
-    defaultConfig {
-        applicationId "kr.gearmonitor.app"
-        minSdk 29          // 안드로이드 10 이상
-        targetSdk 35
-        versionCode 1
-        versionName "1.0"
-    }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
 
-    buildFeatures {
-        buildConfig true
-    }
+      # 안드로이드 빌드 도구(AGP 8)는 Java 17이 필요합니다(11이면 실패)
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
 
-    // 배포용 빌드 마지막의 코드 점검(lint)이 정책 변경 등으로 빌드를 멈추지 않도록 경고만 남김
-    lint {
-        checkReleaseBuilds false
-        abortOnError false
-    }
+      # 서명 키(선택): Settings → Secrets and variables → Actions 에
+      #   GEAR_KEYSTORE_B64  : 서명 키 파일(.jks)을 base64로 바꾼 값
+      #   GEAR_KEYSTORE_PASS : 서명 키 비밀번호
+      # 를 넣으면 항상 같은 키로 서명됩니다(업데이트 설치 가능). 없으면 개발용 키로 서명됩니다.
+      - name: 서명 키 준비
+        env:
+          KS_B64: ${{ secrets.GEAR_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/gear.jks"
+            echo "GEAR_KEYSTORE=$RUNNER_TEMP/gear.jks" >> "$GITHUB_ENV"
+            echo "서명 키를 사용합니다."
+          else
+            echo "::warning::서명 키가 없어 개발용 키로 서명합니다. 이 APK는 다음 빌드로 업데이트 설치가 안 됩니다."
+          fi
 
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-        encoding 'UTF-8'
-    }
+      - name: 빌드
+        env:
+          GEAR_KEYSTORE_PASS: ${{ secrets.GEAR_KEYSTORE_PASS }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
 
-    // 서명 키: APK_만들기.bat 또는 GitHub 빌드가 환경변수로 알려줌.
-    // 항상 같은 키로 서명해야 휴대폰에서 '업데이트'가 되고 수집 자료가 유지됩니다.
-    def ksPath = System.getenv("GEAR_KEYSTORE")
-    signingConfigs {
-        if (ksPath) {
-            gear {
-                storeFile file(ksPath)
-                storePassword System.getenv("GEAR_KEYSTORE_PASS")
-                keyAlias "gearmonitor"
-                keyPassword System.getenv("GEAR_KEYSTORE_PASS")
-            }
-        }
-    }
-
-    buildTypes {
-        release {
-            minifyEnabled false
-            // 서명 키가 없으면(Android Studio에서 그냥 빌드) 개발용 키로 서명해 설치는 되게 함
-            signingConfig ksPath ? signingConfigs.gear : signingConfigs.debug
-        }
-    }
-}
-
-// 외부 라이브러리 없음(안드로이드 기본 기능만 사용)
-dependencies {
-}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: GearMonitor-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
