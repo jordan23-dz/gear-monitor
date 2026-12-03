@@ -27,6 +27,17 @@ nav button{border:0;background:none;padding:8px 12px;border-radius:8px;cursor:po
 nav button.on{background:var(--accent-weak);color:var(--accent);font-weight:600}
 nav{align-items:center}
 .credit{font-size:11px;color:var(--muted);margin:6px 0 0}
+.updgrid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media (max-width:760px){.updgrid{grid-template-columns:1fr}}
+.updgrid h4{margin:0 0 8px;font-size:13px}
+.kv{display:flex;gap:10px;font-size:13px;margin-top:6px;align-items:center}
+.kv>span:first-child{color:var(--text2);min-width:96px}
+.updmsg{font-size:12px;margin-top:6px;line-height:1.5;color:var(--text2)}
+.updmsg.ok{color:var(--good)} .updmsg.bad{color:var(--crit)}
+.lawtbl td,.lawtbl th{font-size:12px}
+.lawtbl .chg{color:var(--crit);font-weight:600}
+.banner-law{border:1px solid var(--crit);color:var(--text)}
+.banner-law b{color:var(--crit)}
 .spacer{flex:1}
 .btn{border:1px solid var(--line);background:var(--surface);padding:7px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
 .btn:hover{border-color:var(--muted)}
@@ -183,6 +194,11 @@ html.app .desk-only{display:none!important}
   tbody td:nth-child(2){order:2}
   tbody td:nth-child(4),tbody td:nth-child(5),tbody td:nth-child(6),tbody td:nth-child(7){order:2;font-size:12px}
   tbody td:nth-child(2) .note,tbody td:nth-child(4) .note{display:inline;margin-left:4px}
+  tbody td[colspan]{width:auto!important;flex:1 1 100%}
+  .lawtbl tbody td{order:0!important}
+  .lawtbl tbody td:first-child{width:auto;flex:1 1 100%;font-weight:600}
+  .lawtbl tbody td:nth-child(2):not([colspan])::before{content:"공포 ";color:var(--muted)}
+  .lawtbl tbody td:nth-child(3)::before{content:"시행 ";color:var(--muted)}
   #drawer{width:100vw}
   #drawer .hd,#drawer .bd{padding:12px 14px}
   .rules{font-size:12px}
@@ -214,6 +230,7 @@ html.app .desk-only{display:none!important}
 <main>
 <section class="page on" id="page-list">
   <div id="keyBanner"></div>
+  <div id="updBanner"></div>
   <div class="kpis" id="kpis"></div>
   <div class="charts">
     <div class="card"><h3>플랫폼별 탐지 건수</h3><div id="chPlatform"></div></div>
@@ -257,7 +274,7 @@ html.app .desk-only{display:none!important}
     <h3>단속 대상 어구 <span class="note" id="tgVer"></span></h3>
     <p class="note" style="margin:0">아래 어구의 판매글을 찾습니다. 각 항목의 '다른 이름'은 판매자들이 쓰는 표현으로, 이 표현이 들어간 글을 탐지합니다.
     <span class="desk-only">새 어구나 새 은어를 추가하려면 <code>rules/illegal_gear_rules.json</code>을 고친 뒤 '탐지 규칙' 메뉴에서 <b>규칙 다시 적용</b>을 누르세요.</span>
-    <span class="app-only-i">탐지 규칙은 PC 버전과 같고, 앱을 업데이트하면 새 규칙이 자동으로 적용됩니다.</span></p>
+    <span class="app-only-i">탐지 규칙은 PC 버전과 같고, 담당자가 규칙 파일을 새 버전으로 올리면 자동으로 내려받아 적용됩니다(설정 → 자동 업데이트).</span></p>
   </div>
   <div id="tgCats"></div>
 </section>
@@ -313,7 +330,7 @@ html.app .desk-only{display:none!important}
 <section class="page" id="page-rules">
   <div class="card">
     <h3>탐지 규칙 <span class="note" id="rulesVer"></span></h3>
-    <p class="note app-only">탐지 규칙은 PC 버전과 같습니다. 규칙을 바꾸려면 PC 버전 규칙 파일을 고친 뒤 앱을 새로 빌드하세요. <button class="btn" onclick="document.getElementById('rescanBtn').click()">규칙 다시 적용</button></p>
+    <p class="note app-only">탐지 규칙은 PC 버전과 같으며, GitHub의 규칙 파일이 새 버전이 되면 자동으로 내려받아 적용됩니다. <button class="btn" onclick="document.getElementById('rescanBtn').click()">규칙 다시 적용</button></p>
     <p class="note desk-only">규칙은 <code>rules/illegal_gear_rules.json</code> 파일에서 고칩니다. 판매자가 이름을 바꿔 차단을 피하면 새 표현을 해당 규칙의 <code>terms</code>에 추가하세요.
     공백·특수문자를 넣은 표기(예: '빠 라 뽕', '빠-라-뽕')는 자동으로 잡힙니다. 파일을 고친 뒤 <button class="btn" id="rescanBtn">규칙 다시 적용</button></p>
     <table class="rules"><thead><tr><th>ID</th><th>유형</th><th>규칙</th><th class="num">점수</th><th>탐지 표현</th></tr></thead><tbody id="rulesRows"></tbody></table>
@@ -371,6 +388,40 @@ html.app .desk-only{display:none!important}
     <label class="chk" style="margin-top:10px"><input type="checkbox" id="sWifi"> 와이파이에 연결됐을 때만 정기 수집</label>
     <label class="chk" style="margin-top:6px"><input type="checkbox" id="sNotify"> 새 고위험 판매글이 잡히면 알림</label>
     <p style="margin-top:14px"><button class="btn" id="sDemo">샘플 데이터 넣기</button> <span class="note">체험·교육용 가상 판매글 20여 건</span></p>
+  </div>
+  <div class="card form" style="margin-top:16px" id="updCard">
+    <h3>자동 업데이트 <span class="note">탐지 규칙 · 단속 근거 법령</span></h3>
+    <div class="updgrid">
+      <div>
+        <h4>① 탐지 규칙 자동 업데이트</h4>
+        <label class="chk"><input type="checkbox" id="uAuto"> 새 규칙이 올라오면 자동으로 내려받아 적용</label>
+        <div class="kv"><span>현재 버전</span><b id="uVer">-</b></div>
+        <div class="kv"><span>마지막 확인</span><span id="uRulesLast">-</span></div>
+        <div class="updmsg" id="uRulesMsg"></div>
+        <details style="margin-top:6px"><summary class="note">규칙 파일 주소(고급)</summary>
+          <input id="uUrl" spellcheck="false" style="margin-top:6px">
+          <p class="note">담당자가 이 주소의 파일을 고치고 <code>version</code>을 더 큰 값으로 바꾸면 모든 PC·휴대폰에 자동 배포됩니다.</p>
+        </details>
+        <button class="btn" id="uCheckRules" style="margin-top:8px">지금 확인</button>
+      </div>
+      <div>
+        <h4>② 법령 개정 알림</h4>
+        <label for="uOc">국가법령정보 Open API 인증키(OC)</label>
+        <input id="uOc" type="password" autocomplete="new-password" spellcheck="false" placeholder="가입 아이디(이메일)의 @ 앞부분">
+        <div class="note" id="uOcHint"></div>
+        <div class="kv"><span>규칙 검토 기준일</span><b id="uReviewed">-</b></div>
+        <div class="kv"><span>마지막 확인</span><span id="uLawLast">-</span></div>
+        <div class="updmsg" id="uLawMsg"></div>
+        <button class="btn" id="uCheckLaw" style="margin-top:8px">지금 확인</button>
+      </div>
+    </div>
+    <table class="lawtbl" style="margin-top:12px"><thead><tr><th>감시 법령</th><th>최근 공포</th><th>시행</th><th>구분</th><th>상태</th></tr></thead><tbody id="uLawRows"></tbody></table>
+    <div class="kv" style="margin-top:10px"><span>확인 주기</span>
+      <select id="uHours" style="width:auto"><option value="6">6시간마다</option><option value="12">12시간마다</option><option value="24">하루 한 번</option><option value="72">3일마다</option><option value="168">일주일마다</option></select></div>
+    <div class="actions" style="margin-top:10px"><button class="btn primary" id="uSave">자동 업데이트 설정 저장</button><span class="note" id="uMsg" style="align-self:center"></span></div>
+    <p class="note" style="margin-top:8px">법령이 개정되면 알림만 띄우고 탐지 규칙을 저절로 바꾸지는 않습니다. 담당자가 개정 내용을 검토해 규칙 파일을 고치고
+    <code>law_watch.reviewed_on</code>을 검토한 날짜로 바꿔 올리면, 모든 PC·휴대폰에 새 규칙이 배포되고 알림이 사라집니다.
+    인증키는 open.law.go.kr → OPEN API 신청에서 받습니다<span class="desk-only">(신청할 때 이 PC의 IP 등록이 필요할 수 있음)</span><span class="app-only-i">(IP 등록이 필요한 계정이면 휴대폰에서는 확인이 안 될 수 있으니 PC에서 확인하세요)</span>.</p>
   </div>
   <div class="card" style="margin-top:16px">
     <div class="actions">
@@ -662,6 +713,69 @@ $("#sTest").onclick = async () => {
   catch(e){ $("#sMsg").textContent = "시험 실패: " + e.message; }
   $("#sTest").disabled = false;
 };
+// ---------- 자동 업데이트(규칙·법령) ----------
+let UPD = null;
+function renderUpdBanner(u){
+  const al = u.law.alerts || [], r = u.rules;
+  let h = "";
+  if (al.length) h += `<div class="legal banner-law" style="margin:0 0 12px">
+    <b>⚖ 단속 근거 법령 개정 감지 — 탐지 규칙 검토 필요</b>
+    ${al.map(a=>`<div style="margin-top:4px">· <a href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.name)}</a> ${esc(a.anc)} 공포 ${esc(a.kind||"")}${a.ef?` (시행 ${esc(a.ef)})`:""}
+      <button class="btn" style="padding:2px 8px;font-size:11px" onclick="ackLaw('${esc(a.name)}')">확인함</button></div>`).join("")}
+    <div class="note" style="margin-top:4px">규칙 검토 기준일 ${esc(u.law.reviewed_on)} 이후 개정된 법령입니다. 개정 내용을 보고 탐지 규칙을 고쳐야 하는지 검토하세요.</div></div>`;
+  if (r.notice && r.result === "updated") h += `<div class="legal" style="margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+    <span>✓ 탐지 규칙이 새 버전(<b>${esc(r.updated_to)}</b>)으로 자동 업데이트되었습니다 · ${esc(r.updated_at||"")}</span>
+    <button class="btn" onclick="ackRules()">닫기</button></div>`;
+  $("#updBanner").innerHTML = h;
+}
+async function checkUpdates(){ try { UPD = await api("/api/updates"); renderUpdBanner(UPD); } catch(e){ $("#updBanner").innerHTML = ""; } }
+async function ackLaw(name){ UPD = await api("/api/updates/ack", {law:name}); renderUpdBanner(UPD); fillUpd(UPD); }
+async function ackRules(){ UPD = await api("/api/updates/ack", {rules:true}); renderUpdBanner(UPD); }
+function msgCls(res){ return res==="error"?"bad":(res==="updated"||res==="latest")?"ok":""; }
+function fillUpd(u){
+  UPD = u;
+  $("#uAuto").checked = !!u.rules.auto; $("#uVer").textContent = u.rules.version || "-";
+  $("#uRulesLast").textContent = u.rules.last_check || "아직 확인 안 함";
+  $("#uRulesMsg").textContent = u.rules.msg || ""; $("#uRulesMsg").className = "updmsg " + msgCls(u.rules.result);
+  $("#uUrl").value = u.rules.url || "";
+  $("#uOc").value = ""; $("#uOcHint").textContent = u.law.has_oc ? `저장됨 ${u.law.oc_hint} — 바꾸려면 새로 입력` : "아직 입력하지 않았습니다.";
+  $("#uReviewed").textContent = u.law.reviewed_on || "-";
+  $("#uLawLast").textContent = u.law.last_check || "아직 확인 안 함";
+  const al = new Set((u.law.alerts||[]).map(a=>a.name));
+  $("#uLawMsg").textContent = u.law.error || (u.law.last_check ? (al.size ? `개정된 법령 ${al.size}건 — 탐지 규칙 검토가 필요합니다.` : "검토 기준일 이후 개정된 법령이 없습니다.") : "");
+  $("#uLawMsg").className = "updmsg " + (u.law.error || al.size ? "bad" : u.law.last_check ? "ok" : "");
+  const items = Object.fromEntries((u.law.items||[]).map(i=>[i.name,i]));
+  $("#uLawRows").innerHTML = (u.law.laws||[]).map(n=>{ const i = items[n];
+    if (!i) return `<tr><td>${esc(n)}</td><td colspan="4" class="note">확인 전</td></tr>`;
+    if (!i.found) return `<tr><td>${esc(n)}</td><td colspan="4" class="note">검색 결과 없음(법령명 확인)</td></tr>`;
+    const st = al.has(n) ? `<span class="chg">개정됨·검토 필요</span>` : i.changed ? `<span class="note">개정됨(확인함)</span>` : `<span class="note">변동 없음</span>`;
+    return `<tr><td><a href="${esc(i.link)}" target="_blank" rel="noopener">${esc(n)}</a></td><td>${esc(i.anc)}</td><td>${esc(i.ef)}</td><td>${esc(i.kind)}</td><td>${st}</td></tr>`; }).join("");
+  $("#uHours").value = String(u.check_hours || 24);
+}
+async function loadUpd(){ try { fillUpd(await api("/api/updates")); } catch(e){ $("#uMsg").textContent = e.message; } }
+async function runCheck(what, btn){
+  btn.disabled = true; const t = btn.textContent; btn.textContent = "확인 중…";
+  try { let u = await api("/api/updates/check", {what});
+        for (let k = 0; u.checking && k < 120; k++) { await new Promise(r=>setTimeout(r, 800)); u = await api("/api/updates"); }  // 앱: 백그라운드 확인
+        fillUpd(u); renderUpdBanner(u);
+        const m = what === "rules" ? u.rules.msg : (u.law.error || $("#uLawMsg").textContent); toast(m || "확인했습니다.");
+        if (what === "rules" && u.rules.result === "updated") { loadRules(); refresh(); } }
+  catch(e){ toast("확인 실패: " + e.message); }
+  btn.disabled = false; btn.textContent = t;
+}
+$("#uCheckRules").onclick = () => runCheck("rules", $("#uCheckRules"));
+$("#uCheckLaw").onclick = async () => { if ($("#uOc").value.trim()) await saveUpd(true); runCheck("law", $("#uCheckLaw")); };
+async function saveUpd(quiet){
+  try {
+    const body = {rules_auto: $("#uAuto").checked, rules_url: $("#uUrl").value.trim(), check_hours: +$("#uHours").value};
+    if ($("#uOc").value.trim()) body.law_oc = $("#uOc").value.trim();
+    const r = await api("/api/updates/settings", body); fillUpd(r);
+    $("#uMsg").textContent = r.changed.length ? `저장했습니다: ${r.changed.join(", ")}` : "바뀐 내용이 없습니다.";
+    if (!quiet) toast(r.changed.length ? "자동 업데이트 설정을 저장했습니다." : "바뀐 내용이 없습니다.");
+  } catch(e){ $("#uMsg").textContent = "저장 실패: " + e.message; }
+}
+$("#uSave").onclick = () => saveUpd(false);
+
 async function checkKeys(){
   try {
     const r = await api("/api/settings");
@@ -807,7 +921,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   if (b.dataset.page === "rules") { loadRules(); loadBlocklist(); }
   if (b.dataset.page === "channels") loadChannels();
   if (b.dataset.page === "targets") loadTargets();
-  if (b.dataset.page === "settings") loadSettings();
+  if (b.dataset.page === "settings") { loadSettings(); loadUpd(); }
 });
 ["#fq"].forEach(s => { let h; $(s).oninput = () => { clearTimeout(h); h = setTimeout(()=>loadList(), 250); }; });
 ["#fplatform","#fcategory","#flevel","#fstatus","#fsale","#fsort","#frelist"].forEach(s => $(s).onchange = () => loadList());
@@ -825,6 +939,7 @@ async function refresh(list=true){ await loadStats(); if (list) await loadList()
   $("#bookmarklet").href = bm; $("#bookmarklet").onclick = e => { e.preventDefault(); toast("클릭하지 말고 북마크바로 끌어다 놓으세요."); };
   await refresh();
   checkKeys();
+  checkUpdates(); setInterval(checkUpdates, 10 * 60 * 1000);
   pollProgress();
   const m = location.hash.match(/item-(\d+)/); if (m) openItem(+m[1]);
 })();

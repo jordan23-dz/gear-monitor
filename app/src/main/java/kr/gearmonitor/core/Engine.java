@@ -21,7 +21,8 @@ public final class Engine {
 
     public final File root;
     public final Store store;
-    public final Detector detector;
+    /** 규칙 자동 업데이트 때 통째로 바뀝니다 */
+    public volatile Detector detector;
     public final Http http = new Http();
     public Map<String, Object> cfg;
     public volatile Map<String, Object> progress = Json.of("running", false, "message", "대기 중");
@@ -70,6 +71,7 @@ public final class Engine {
         d.put("collect", Json.of("api_delay_sec", 0.2, "store_min_score", 20, "store_min_score_blog_cafe", 40, "queries", new ArrayList<>()));
         d.put("evidence", Json.of("min_score", 40));
         d.put("schedule", Json.of("interval_hours", 3, "batch_queries", 6, "wifi_only", false, "notify_high", true));
+        d.put("updates", Json.of("rules_auto", true, "rules_url", Updates.DEFAULT_RULES_URL, "law_oc", "", "check_hours", 24));
         return d;
     }
 
@@ -128,6 +130,32 @@ public final class Engine {
         }
         Files.write(f.toPath(), bundled.getBytes(StandardCharsets.UTF_8));
         return bundled;
+    }
+
+    /** 내려받은 새 규칙 적용(이전 파일 백업 → 기존 데이터 재판별). 수집 중이면 -1 */
+    public int applyNewRules(String text, String oldVersion) throws IOException {
+        Detector nd = new Detector(text);  // 먼저 올려 봐서 문제 있으면 예외
+        if (!running.tryLock()) return -1;
+        try {
+            File f = rulesFile();
+            if (f.exists())
+                Files.copy(f.toPath(), new File(root, "illegal_gear_rules.backup-" + (oldVersion.isEmpty() ? "old" : oldVersion) + "-"
+                        + new SimpleDateFormat("yyyyMMddHHmmss", Locale.ROOT).format(new Date()) + ".json").toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            File tmp = new File(root, ".rules.tmp");
+            Files.write(tmp.toPath(), text.getBytes(StandardCharsets.UTF_8));
+            if (!tmp.renameTo(f)) {
+                Files.copy(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                tmp.delete();
+            }
+            detector = nd;
+            syncExcludeUrls();
+            int n = rescan();
+            store.metaSet("rules_hash", rulesHash());
+            return n;
+        } finally {
+            running.unlock();
+        }
     }
 
     private String rulesHash() {

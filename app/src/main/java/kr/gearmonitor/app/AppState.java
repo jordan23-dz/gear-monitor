@@ -22,6 +22,7 @@ import java.util.Map;
 import kr.gearmonitor.core.Api;
 import kr.gearmonitor.core.Engine;
 import kr.gearmonitor.core.Json;
+import kr.gearmonitor.core.Updates;
 
 /** 앱 전체에서 함께 쓰는 엔진·알림·정기수집 설정 */
 public final class AppState {
@@ -53,6 +54,7 @@ public final class AppState {
         if (api == null) {
             Context app = ctx.getApplicationContext();
             api = new Api(engine(app), () -> CollectService.start(app));
+            api.onUpdatesChecked = () -> notifyLawChanges(app);
         }
         return api;
     }
@@ -112,6 +114,37 @@ public final class AppState {
                 .build();
         try {
             nm.notify(2000, n);
+        } catch (SecurityException ignored) { /* 알림 권한 없음 */ }
+    }
+
+    /** 자동 업데이트 확인(주기가 지났을 때만) 후 새로 감지된 법령 개정을 알림. 화면 스레드에서 부르지 마세요. */
+    public static void checkUpdatesIfDue(Context ctx) {
+        try {
+            if (Updates.checkIfDue(engine(ctx))) notifyLawChanges(ctx);
+        } catch (Exception ex) {
+            Log.w(TAG, "자동 업데이트 확인 실패: " + ex.getMessage());
+        }
+    }
+
+    public static void notifyLawChanges(Context ctx) {
+        List<Map<String, Object>> rows = Updates.takeNewAlerts(engine(ctx));
+        if (rows.isEmpty()) return;
+        NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+        if (nm == null) return;
+        StringBuilder sb = new StringBuilder();
+        for (Map<String, Object> r : rows)
+            sb.append(sb.length() > 0 ? "\n" : "").append(r.get("name")).append(" — ").append(r.get("anc")).append(" 공포 ").append(Json.str(r.get("kind"), ""));
+        String text = sb + "\n탐지 규칙 검토가 필요합니다.";
+        Notification n = new Notification.Builder(ctx, CH_ALERT)
+                .setSmallIcon(R.drawable.ic_notify)
+                .setContentTitle("단속 근거 법령 개정 감지 (" + rows.size() + "건)")
+                .setContentText(rows.get(0).get("name") + (rows.size() > 1 ? " 외 " + (rows.size() - 1) + "건" : "") + " — 규칙 검토 필요")
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setContentIntent(openApp(ctx, 0))
+                .setAutoCancel(true)
+                .build();
+        try {
+            nm.notify(3000, n);
         } catch (SecurityException ignored) { /* 알림 권한 없음 */ }
     }
 

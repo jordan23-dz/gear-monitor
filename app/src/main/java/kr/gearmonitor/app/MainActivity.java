@@ -134,6 +134,10 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (web != null) web.evaluateJavascript("try{if(typeof META!=='undefined'&&META.app){refresh(false);pollProgress()}}catch(e){}", null);
+        new Thread(() -> {  // 앱을 열 때 확인 주기가 지났으면 규칙·법령 확인
+            AppState.checkUpdatesIfDue(this);
+            runOnUiThread(() -> { if (web != null) web.evaluateJavascript("try{checkUpdates()}catch(e){}", null); });
+        }, "gear-upd-resume").start();
     }
 
     @Override

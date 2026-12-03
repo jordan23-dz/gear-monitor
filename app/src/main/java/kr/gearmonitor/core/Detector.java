@@ -2,12 +2,15 @@ package kr.gearmonitor.core;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -17,7 +20,7 @@ import java.util.regex.Pattern;
  */
 public final class Detector {
     /** 탐지 방식이 바뀌면 올림 → 기존 데이터 자동 재판별 */
-    public static final String ANALYZER_VERSION = "3-seller-strip";
+    public static final String ANALYZER_VERSION = "4-name-review";
 
     private static final int U = Rx.UNICODE;
     private static final int UI = U | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
@@ -33,6 +36,7 @@ public final class Detector {
     private static final Pattern PRICE1 = Pattern.compile("(\\d[\\d,]*\\s*(원|만\\s*원|만원|천원)|₩\\s*\\d|\\d+\\s*(krw|usd|\\$))", U);
     private static final Pattern PRICE2 = Pattern.compile("\\$\\s*\\d", U);
     private static final Pattern SALE_TAG = Pattern.compile("[\\[(【<〔]\\s*(판매|팝니다|판매중)\\s*[\\])】>〕]", U);
+    private static final Pattern TITLE_SALE = Pattern.compile("(판매|팝니다|팔아요|처분|급처|양도|분양|택포|정리\\s*(?:합니다|해요|함)|[\\[(【<〔]\\s*(판매|팝니다)\\s*[\\])】>〕]|\\d[\\d,]*\\s*(원|만\\s*원|만원))", U);
     private static final Pattern BUY_TAG = Pattern.compile("[\\[(【<〔]\\s*(구매|삽니다|구합니다)\\s*[\\])】>〕]", U);
 
     private static final Pattern NET_CTX = Pattern.compile("그물|망|통발|자망|투망|net|trap", U);
@@ -68,6 +72,11 @@ public final class Detector {
     private final List<List<Term>> exclTerms = new ArrayList<>();
     private final List<Group> sale = new ArrayList<>(), nonsale = new ArrayList<>();
     private List<Term> buy = new ArrayList<>();
+    private Set<String> weak = new HashSet<>();
+    private List<Term> reviewTitle = new ArrayList<>();
+    private Map<String, Object> nameCfg;
+    private List<Term> nameTerms = new ArrayList<>();
+    private final List<Pattern> nickRes = new ArrayList<>();
     private String rulesText;
 
     public Detector(String rulesJson) { load(rulesJson); }
@@ -112,6 +121,64 @@ public final class Detector {
             nonsale.add(new Group(Json.num(g.get("weight"), 0), spaced(Json.strings(g.get("terms")))));
         }
         buy = spaced(Json.strings(saleCfg.get("buy_terms")));
+        // 강한 판매 표현으로 치지 않는 단어(쇼핑 버튼·제휴 링크 문구 — 리뷰 블로그에도 흔함)
+        weak = new HashSet<>();
+        for (String w : Json.strings(saleCfg.get("not_strong_terms"))) weak.add(Text.clean(w));
+        reviewTitle = spaced(Json.strings(saleCfg.get("review_title_terms")));
+        // 이름(판매자·작성자·블로그·카페)에 어구 명칭이 들어간 글
+        nameCfg = Json.map(cfg.get("name_filter"));
+        List<String> nt = new ArrayList<>();
+        for (Object o : Json.list(cfg.get("rules"))) nt.addAll(Json.strings(Json.map(o).get("terms")));
+        nt.addAll(Json.strings(nameCfg.get("extra_terms")));
+        nameTerms = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        TreeSet<String> alts = new TreeSet<>((a, b) -> a.length() != b.length() ? b.length() - a.length() : a.compareTo(b));
+        for (String t0 : nt) {
+            String k = Text.squash(Text.clean(t0));
+            if (k.length() >= 2 && seen.add(k)) {
+                nameTerms.add(new Term(t0, k));
+                alts.add(Text.clean(t0));
+            }
+        }
+        String G = "(?:" + (alts.isEmpty() ? "(?!)" : join(alts)) + ")";
+        String suf = alts(Json.strings(nameCfg.get("nick_suffixes")));
+        String lab = alts(Json.strings(nameCfg.get("nick_labels")));
+        nickRes.clear();
+        nickRes.add(Pattern.compile("[^\\s\\[\\]()<>【】]*" + G + "[^\\s\\[\\]()<>【】]*?(?:\\s?님|" + suf + ")(?=$|[\\s,.!?~^/|:\\]\\)】>])", U));
+        nickRes.add(Pattern.compile("(?:" + lab + ")\\s*[:：]?\\s*[^\\s]*" + G + "[^\\s]*", U));
+        nickRes.add(Pattern.compile("[^\\s\\[\\]()<>【】]*" + G + "[^\\s\\[\\]()<>【】]*의\\s*(?:블로그|포스트|카페|채널|티스토리|유튜브|이야기|일기|일상|낚시|해루질|바다|캠핑)", U));
+    }
+
+    private static String join(Collection<String> xs) {
+        StringBuilder sb = new StringBuilder();
+        for (String x : xs) sb.append(sb.length() > 0 ? "|" : "").append(Pattern.quote(x));
+        return sb.toString();
+    }
+
+    private static String alts(List<String> xs) {
+        TreeSet<String> s = new TreeSet<>((a, b) -> a.length() != b.length() ? b.length() - a.length() : a.compareTo(b));
+        for (String x : xs) s.add(x.toLowerCase(Locale.ROOT));
+        return s.isEmpty() ? "(?!)" : join(s);
+    }
+
+    /** 판매자·작성자·블로그·카페 이름에 든 어구 명칭(없으면 빈 목록) */
+    public List<String> nameHasGear(String name) {
+        List<String> out = new ArrayList<>();
+        String sq = Text.squash(Text.clean(name == null ? "" : name));
+        if (sq.isEmpty()) return out;
+        for (Term t : nameTerms) if (sq.contains(t.key)) out.add(t.orig);
+        return out;
+    }
+
+    /** 글 속의 닉네임·호칭(빠라뽕님, 작살왕, 닉네임: 빠라뽕 등)을 뺀다 */
+    public String stripNicknames(String text, List<String> removedOut) {
+        String t = Text.clean(text == null ? "" : text);
+        for (Pattern p : nickRes) {
+            Matcher m = p.matcher(t);
+            while (m.find()) removedOut.add(String.join(" ", m.group().trim().split("\\s+")));
+            t = p.matcher(t).replaceAll(" ");
+        }
+        return t;
     }
 
     private static List<Term> squashed(List<String> ts) {
@@ -198,13 +265,18 @@ public final class Detector {
             strong = true;
             why.add("+3 제목이 판매 표현으로 끝남");
         }
+        boolean strict = platform != null && strictPlatforms().contains(platform);
         List<Group> all = new ArrayList<>(sale);
         all.addAll(nonsale);
         for (Group g : all) {
             List<String> h = hits(g.terms, t);
             if (!h.isEmpty()) {
                 score += g.weight;
-                strong = strong || g.weight >= 3;
+                // 블로그·카페에서는 '구매하기·무료배송·구매링크' 같은 쇼핑 문구만으로는 판매글로 보지 않음
+                if (g.weight >= 3) {
+                    if (!strict) strong = true;
+                    else for (String x : h) if (!weak.contains(Text.clean(x))) { strong = true; break; }
+                }
                 why.add((g.weight > 0 ? "+" : "") + g.weight + " " + String.join(", ", h.subList(0, Math.min(3, h.size()))));
             }
         }
@@ -228,7 +300,14 @@ public final class Detector {
         boolean buyTag = BUY_TAG.matcher(t).find();
         List<String> b = hits(buy, t);
         if (b.isEmpty() && buyTag) b.add("[구매] 말머리");
-        boolean strict = platform != null && strictPlatforms().contains(platform);
+        boolean shop = platform != null && Json.strings(pb.get("platforms")).contains(platform);
+        if (!shop) {
+            List<String> rv = hits(reviewTitle, tt);
+            if (!rv.isEmpty() && !TITLE_SALE.matcher(tt).find()) {
+                why.add("후기·정보글 제목(" + String.join(", ", rv.subList(0, Math.min(3, rv.size()))) + ") — 판매 표현 없음");
+                return new Object[]{"비판매", score, why};
+            }
+        }
         int threshold = Json.num(saleCfg.get("threshold"), 3);
         String label;
         if (!b.isEmpty() && !strong) {
@@ -254,6 +333,11 @@ public final class Detector {
         description = description == null ? "" : description;
         List<String> sellerRemoved = new ArrayList<>();
         String[] g = stripSeller(title, description, platform, seller, sellerRemoved);
+        // 글 속 닉네임·호칭(빠라뽕님, 작살왕, 닉네임: 빠라뽕 …)도 뺌
+        List<String> nick = new ArrayList<>();
+        g[0] = stripNicknames(g[0], nick);
+        g[1] = stripNicknames(g[1], nick);
+        for (String x : nick) if (!sellerRemoved.contains(x)) sellerRemoved.add(x);
         String text = Text.clean(g[0] + " " + g[1]);
         String sq = Text.squash(text);
         List<Map<String, Object>> matches = new ArrayList<>();
@@ -344,6 +428,16 @@ public final class Detector {
         for (String c : cats) if (categories.containsKey(c)) legal.add(Json.str(Json.map(categories.get(c)).get("legal_basis"), ""));
 
         Object[] si = saleIntent(title + " " + description, platform, title);
+        // 블로그·카페 등에서 작성자·블로그·카페 이름 자체에 어구 명칭이 있으면 제외
+        // (쇼핑·거래 플랫폼은 상점 이름만 빼고 상품명으로 판단)
+        boolean shop = platform != null && Json.strings(Json.map(saleCfg.get("platform_bonus")).get("platforms")).contains(platform);
+        List<String> nameHit = Json.bool(nameCfg.get("exclude_if_name_has_gear_term"), true) && !shop ? nameHasGear(seller) : new ArrayList<>();
+        if (!nameHit.isEmpty()) {
+            si[0] = "비판매";
+            @SuppressWarnings("unchecked") List<String> ev = new ArrayList<>((List<String>) si[2]);
+            ev.add("판매자·작성자 이름('" + Text.clean(seller) + "')에 어구 명칭(" + String.join(", ", nameHit.subList(0, Math.min(2, nameHit.size()))) + ")이 들어 있어 제외");
+            si[2] = ev;
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("sale", si[0]);
         out.put("sale_score", si[1]);

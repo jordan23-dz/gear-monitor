@@ -21,6 +21,7 @@ public final class CollectJob extends JobService {
             boolean retry = false;
             try {
                 Engine e = AppState.engine(this);
+                AppState.checkUpdatesIfDue(this);  // 탐지 규칙 새 버전·법령 개정 확인(하루 한 번 등)
                 if (e.isRunning()) return;  // '지금 수집'이 돌고 있으면 이번 차례는 건너뜀
                 List<String> batch = e.nextBatch();
                 e.collect(batch, null);

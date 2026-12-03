@@ -19,7 +19,18 @@ public final class Api {
     private final Engine e;
     private final Starter starter;
 
+    /** 화면에서 '지금 확인'한 업데이트가 끝났을 때(앱: 법령 개정 알림) */
+    public volatile Runnable onUpdatesChecked;
+
+    private volatile boolean updBusy;
+
     public Api(Engine e, Starter starter) { this.e = e; this.starter = starter; }
+
+    private Map<String, Object> updStatus() {
+        Map<String, Object> s = Updates.status(e);
+        if (updBusy) s.put("checking", true);
+        return s;
+    }
 
     /** 결과 JSON 문자열. 오류는 {"__error": 메시지} */
     public String call(String pathWithQuery, String body) {
@@ -65,6 +76,7 @@ public final class Api {
                 }
                 case "/api/rules": return e.detector.config();
                 case "/api/progress": return e.progress;
+                case "/api/updates": return updStatus();
                 case "/api/blocklist": return st.blocklist();
                 case "/api/targets": return targets();
                 case "/api/channels": return channels();
@@ -145,6 +157,33 @@ public final class Api {
                 List<String> changed = Settings.applyUpdate(e.cfg, b);
                 if (!changed.isEmpty()) e.saveConfig(e.cfg);
                 return Json.merge(Json.of("changed", changed), Settings.publicView(e.cfg));
+            }
+            case "/api/updates/check": {
+                // 휴대폰에서는 화면이 멈추지 않도록 백그라운드에서 확인하고, 화면은 checking이 끝날 때까지 다시 조회
+                String what = Json.str(b.get("what"), "all");
+                if (!updBusy) {
+                    updBusy = true;
+                    Thread t = new Thread(() -> {
+                        try {
+                            Updates.checkAll(e, what, true);
+                            if (onUpdatesChecked != null) onUpdatesChecked.run();
+                        } catch (Exception ex) {
+                            e.log.log("업데이트 확인 오류: " + ex);
+                        } finally {
+                            updBusy = false;
+                        }
+                    }, "gear-updates");
+                    t.start();
+                }
+                return updStatus();
+            }
+            case "/api/updates/ack":
+                Updates.ack(e, b);
+                return updStatus();
+            case "/api/updates/settings": {
+                List<String> changed = Updates.applySettings(e.cfg, b);
+                if (!changed.isEmpty()) e.saveConfig(e.cfg);
+                return Json.merge(Json.of("changed", changed), Updates.status(e));
             }
             case "/api/settings/test":
                 return Json.of("results", Settings.runTests(Settings.mergedForTest(e.cfg, b)));
