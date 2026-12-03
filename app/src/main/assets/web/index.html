@@ -33,7 +33,7 @@ nav{align-items:center}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .btn:disabled{opacity:.5;cursor:default}
 main{padding:20px 24px 60px;max-width:1500px;margin:0 auto}
-.progress{font-size:12px;color:var(--text2)}
+.progress{display:none}  /* 진행 상황은 아래 게이지로 표시 */
 .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px}
 .kpi{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow);cursor:pointer}
 .kpi .l{color:var(--text2);font-size:12px}
@@ -129,6 +129,23 @@ code{background:var(--bg);padding:1px 5px;border-radius:4px;font-size:12px}
 .chip button{border:0;background:none;color:inherit;cursor:pointer;padding:0;font-size:14px;line-height:1}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--surface);padding:9px 16px;border-radius:8px;display:none;z-index:60}
 @media (max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr)}.charts,.two{grid-template-columns:1fr}}
+/* 수집 진행 게이지 */
+#dock{display:none}
+.gauge{display:none}
+.gtop{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--text2);margin-bottom:5px;min-width:0}
+.gtop b{font-size:15px;color:var(--text);font-variant-numeric:tabular-nums;flex:none}
+.gtop span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.gbar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.gfill{height:100%;width:0;background:var(--accent);border-radius:4px;transition:width .6s ease}
+.gauge.done .gfill{background:var(--good)}
+.gauge.err .gfill{background:var(--crit)}
+#dockBtn{display:none}
+/* PC: 수집 중일 때만 헤더 아래에 띠로 표시 */
+@media (min-width:761px){
+  #dock.active{display:block;position:fixed;left:0;right:0;top:var(--hdrH,64px);z-index:4;background:var(--surface);border-bottom:1px solid var(--line);padding:8px 24px;box-shadow:var(--shadow)}
+  body.collecting main{padding-top:68px}
+  #dock.active .gauge{display:block;max-width:1452px;margin:0 auto}
+}
 /* 앱(안드로이드) 안에서만 / PC에서만 보이는 부분 */
 .app-only,.app-only-i{display:none}
 html.app .app-only{display:block}
@@ -141,8 +158,15 @@ html.app .desk-only{display:none!important}
   header .sub,header .spacer,.chk.userbox{display:none}
   nav{order:3;width:100%;margin-left:0;overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch}
   nav button{white-space:nowrap;padding:7px 10px;flex:none}
-  #collectBtn{margin-left:auto}
-  #progress{order:4;width:100%}
+  #collectBtn,#progress{display:none}
+  /* 휴대폰: 엄지가 닿는 화면 아래에 수집 버튼 고정, 수집 중에는 게이지 표시 */
+  #dock{display:block;position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--surface);border-top:1px solid var(--line);
+        padding:10px 12px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(0,0,0,.06)}
+  #dock .gauge{margin-bottom:8px}
+  #dock.active .gauge{display:block}
+  #dockBtn{display:block;width:100%;padding:13px;font-size:16px;font-weight:700;border-radius:10px}
+  main{padding-bottom:120px}
+  #toast{bottom:96px}
   main{padding:12px 10px 60px}
   .kpis{grid-template-columns:repeat(2,1fr);gap:8px}
   .kpi{padding:10px 12px}.kpi .v{font-size:22px}
@@ -371,6 +395,14 @@ html.app .desk-only{display:none!important}
 </main>
 
 <aside id="drawer"><div id="drawerIn"></div></aside>
+<!-- 수집 진행 게이지(PC: 상단 띠 / 휴대폰: 화면 아래 수집 버튼과 함께) -->
+<div id="dock">
+  <div class="gauge" id="gauge" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+    <div class="gtop"><b id="gPct">0%</b><span id="gMsg"></span></div>
+    <div class="gbar"><div class="gfill" id="gFill"></div></div>
+  </div>
+  <button class="btn primary" id="dockBtn">지금 수집</button>
+</div>
 <div id="tip"></div>
 <div id="toast"></div>
 
@@ -685,18 +717,58 @@ function renderRuns(runs){
 }
 
 // ---------- 수집 ----------
+// ---------- 수집 진행 게이지 ----------
+let START_PENDING = 0, HIDE_TIMER = 0;
+function showGauge(p){
+  const dock = $("#dock"), g = $("#gauge");
+  const pct = Math.max(0, Math.min(100, p.percent ?? 0));
+  clearTimeout(HIDE_TIMER);
+  dock.classList.add("active"); document.body.classList.add("collecting");
+  document.documentElement.style.setProperty("--hdrH", document.querySelector("header").offsetHeight + "px");
+  g.classList.toggle("done", !p.running && pct >= 100);
+  g.classList.toggle("err", !p.running && /오류|실패|중단/.test(p.message||""));
+  $("#gPct").textContent = pct + "%";
+  $("#gFill").style.width = pct + "%";
+  g.setAttribute("aria-valuenow", pct);
+  let msg = (p.message || "").replace(/\s*\(\d+\/\d+\)\s*$/, "");          // 수집기별 (3/5) 표시는 빼고
+  if (p.running && p.total) msg += ` · ${Math.min(p.done + 1, p.total)}/${p.total}단계`;  // 전체 단계만
+  if (!p.running && p.summary) {
+    const added = p.summary.reduce((n,x)=>n+(x.new||0),0);
+    msg = (/중단|오류/.test(p.message||"") ? "인터넷 연결 오류로 중단" : "완료") + ` · 새 판매글 ${added}건`;
+  }
+  $("#gMsg").textContent = msg;
+}
+function setCollecting(on){
+  $("#collectBtn").disabled = on; $("#dockBtn").disabled = on;
+  $("#dockBtn").textContent = on ? "수집 중…" : "지금 수집";
+}
 async function pollProgress(){
   const p = await api("/api/progress").catch(()=>({}));
   $("#progress").textContent = p.message && p.message !== "대기 중" ? p.message : "";
-  $("#collectBtn").disabled = !!p.running;
-  if (p.running) setTimeout(pollProgress, 1500);
-  else if (pollProgress.wasRunning) { refresh(); const s=(p.summary||[]); if (s.length) toast(s.map(x=>`${x.collector} 신규 ${x.new}`).join(" · ")); }
-  pollProgress.wasRunning = !!p.running;
+  const starting = !p.running && START_PENDING && Date.now() - START_PENDING < 15000;  // 앱은 수집이 몇 초 뒤 시작됨
+  if (p.running) { START_PENDING = 0; showGauge(p); }
+  else if (starting) showGauge({running:true, percent:0, message:"수집 준비 중…"});
+  setCollecting(!!p.running || starting);
+  if (p.running || starting) setTimeout(pollProgress, 1200);
+  else if (pollProgress.wasRunning) {
+    showGauge(p);
+    refresh();
+    const s = (p.summary||[]), added = s.reduce((n,x)=>n+(x.new||0),0);
+    if (s.length) toast(`수집 끝 · 새 판매글 ${added}건`);
+    HIDE_TIMER = setTimeout(()=>{ $("#dock").classList.remove("active"); document.body.classList.remove("collecting"); }, 10000);  // 결과를 10초 보여 준 뒤 게이지 숨김
+  }
+  pollProgress.wasRunning = !!p.running || starting;
 }
-$("#collectBtn").onclick = async () => {
-  try { await api("/api/collect", {}); pollProgress.wasRunning = true; pollProgress(); toast("수집을 시작했습니다."); }
-  catch(e){ toast(e.message); }
-};
+async function startCollect(){
+  try {
+    await api("/api/collect", {});
+    START_PENDING = Date.now(); pollProgress.wasRunning = true;
+    showGauge({running:true, percent:0, message:"수집 준비 중…"}); setCollecting(true);
+    pollProgress(); toast("수집을 시작했습니다.");
+  } catch(e){ toast(e.message); }
+}
+$("#collectBtn").onclick = startCollect;
+$("#dockBtn").onclick = startCollect;
 
 // ---------- 수동 등록 ----------
 $("#mSave").onclick = async () => {
