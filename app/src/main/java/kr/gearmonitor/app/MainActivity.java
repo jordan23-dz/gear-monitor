@@ -179,7 +179,36 @@ public final class MainActivity extends Activity {
             }
         }
 
-        /** 목록을 CSV로 '다운로드' 폴더에 저장 */
+        /** 목록을 엑셀(.xlsx)로 '다운로드' 폴더에 저장하고 보내기 창 열기 */
+        @JavascriptInterface
+        public void exportXlsx(String query) {
+            String name = "불법어구_탐지목록_" + new SimpleDateFormat("yyyyMMdd_HHmm", Locale.ROOT).format(new Date()) + ".xlsx";
+            String mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            try {
+                byte[] data = AppState.api(MainActivity.this).exportXlsx(query);
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download");
+                ContentResolver cr = getContentResolver();
+                Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (uri == null) throw new IllegalStateException("파일을 만들 수 없습니다.");
+                try (OutputStream o = cr.openOutputStream(uri)) {
+                    if (o == null) throw new IllegalStateException("파일을 열 수 없습니다.");
+                    o.write(data);
+                }
+                toast("다운로드 폴더에 저장했습니다: " + name);
+                Intent share = new Intent(Intent.ACTION_SEND);
+                share.setType(mime);
+                share.putExtra(Intent.EXTRA_STREAM, uri);
+                share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                runOnUiThread(() -> startActivity(Intent.createChooser(share, "탐지 목록 보내기")));
+            } catch (Exception ex) {
+                toast("저장 실패: " + ex.getMessage());
+            }
+        }
+
+        /** 목록을 CSV로 '다운로드' 폴더에 저장(예전 방식) */
         @JavascriptInterface
         public void exportCsv(String query) {
             String csv = AppState.api(MainActivity.this).exportCsv(query);

@@ -120,7 +120,15 @@ public final class Api {
                 return Json.of("ok", true);
             case "/api/import": {
                 int n = 0, stored = 0;
-                for (Map<String, Object> row : Csv.parse(Json.str(b.get("csv"), ""))) {
+                List<Map<String, Object>> rows;
+                if (b.get("xlsx_b64") != null) {  // 엑셀 파일
+                    try {
+                        rows = Xlsx.records(Xlsx.readRows(java.util.Base64.getDecoder().decode(Json.str(b.get("xlsx_b64"), ""))));
+                    } catch (Exception ex) {
+                        throw new IllegalArgumentException("엑셀 파일을 읽지 못했습니다: " + ex.getMessage());
+                    }
+                } else rows = Xlsx.records(Csv.rows(Json.str(b.get("csv"), "")));
+                for (Map<String, Object> row : rows) {
                     if (Json.str(row.get("title"), "").isEmpty()) continue;
                     Object[] r = e.process(Engine.manualItem(row), true);
                     n++;
@@ -276,7 +284,47 @@ public final class Api {
         return Json.of("channels", rows, "naver_key", nvOk, "kakao_key", kkOk);
     }
 
-    // ---------------- CSV 내보내기 ----------------
+    // ---------------- 엑셀 내보내기 ----------------
+    public static final List<Xlsx.Col> EXPORT_COLUMNS = java.util.Arrays.asList(
+            new Xlsx.Col("번호", 7, "num"), new Xlsx.Col("플랫폼", 11, "text"), new Xlsx.Col("판매글판별", 10, "text"),
+            new Xlsx.Col("상태", 10, "text"), new Xlsx.Col("위험도", 8, "level"), new Xlsx.Col("점수", 7, "num"),
+            new Xlsx.Col("탐지유형", 18, "text"), new Xlsx.Col("탐지근거", 40, "text"), new Xlsx.Col("제목", 50, "text"),
+            new Xlsx.Col("판매자", 16, "text"), new Xlsx.Col("가격", 11, "num"), new Xlsx.Col("URL", 45, "url"),
+            new Xlsx.Col("최초탐지", 17, "text"), new Xlsx.Col("최근확인", 17, "text"), new Xlsx.Col("확인횟수", 9, "num"),
+            new Xlsx.Col("재등록의심", 10, "text"), new Xlsx.Col("증거파일", 30, "text"), new Xlsx.Col("증거해시(SHA-256)", 30, "text"),
+            new Xlsx.Col("메모", 30, "text"));
+
+    private static Object numOr(Object o) {
+        if (o == null) return "";
+        if (o instanceof Number) return ((Number) o).longValue();
+        String t = o.toString().replace(",", "").trim();
+        if (t.matches("-?\\d{1,15}")) return Long.parseLong(t);
+        return o.toString();
+    }
+
+    public byte[] exportXlsx(String query) throws java.io.IOException {
+        Map<String, Object> f = parseQuery(query);
+        Object[] r = e.store.list(f, 100000, 0);
+        Map<String, Object> cats = e.detector.categories();
+        List<List<Object>> rows = new ArrayList<>();
+        for (Object o : Json.list(r[1])) {
+            Map<String, Object> d = Json.map(o);
+            List<String> cn = new ArrayList<>(), ev = new ArrayList<>();
+            for (String c : Json.strings(d.get("categories"))) cn.add(Json.str(Json.map(cats.get(c)).get("name"), c));
+            for (Object m : Json.list(d.get("matches"))) {
+                Map<String, Object> mm = Json.map(m);
+                ev.add(mm.get("name") + "(" + String.join(", ", Json.strings(mm.get("evidence"))) + ")");
+            }
+            rows.add(java.util.Arrays.asList(numOr(d.get("id")), s(d.get("platform")), s(d.get("sale")), s(d.get("status")),
+                    s(d.get("level")), numOr(d.get("score")), String.join(", ", cn), String.join(" / ", ev), s(d.get("title")),
+                    s(d.get("seller")), numOr(d.get("price")), s(d.get("url")), s(d.get("first_seen")), s(d.get("last_seen")),
+                    numOr(d.get("seen_count")), d.get("relist_of") == null ? "" : "#" + d.get("relist_of"),
+                    s(d.get("evidence_path")), s(d.get("evidence_hash")), s(d.get("note"))));
+        }
+        return Xlsx.build(EXPORT_COLUMNS, rows, "탐지목록");
+    }
+
+    // ---------------- CSV 내보내기(예전 방식, 남겨 둠) ----------------
     public String exportCsv(String query) {
         Map<String, Object> f = parseQuery(query);
         Object[] r = e.store.list(f, 100000, 0);
