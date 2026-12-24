@@ -179,6 +179,48 @@ public final class MainActivity extends Activity {
             }
         }
 
+        /** 실적 보고서(엑셀)를 '다운로드' 폴더에 저장하고 보내기 창 열기 */
+        @JavascriptInterface
+        public void exportReport(String start, String end, String org) {
+            try {
+                Object[] r = AppState.api(MainActivity.this).exportReport(start, end, org);
+                saveAndShare((String) r[0], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", (byte[]) r[1], "실적 보고서 보내기");
+            } catch (Exception ex) {
+                toast("저장 실패: " + ex.getMessage());
+            }
+        }
+
+        /** 처리 기록(.gmdata)을 '다운로드' 폴더에 저장하고 보내기 창 열기 */
+        @JavascriptInterface
+        public void exportRecords() {
+            try {
+                saveAndShare(kr.gearmonitor.core.Records.fileName(), "application/octet-stream",
+                        AppState.api(MainActivity.this).exportRecords(), "처리 기록 보내기");
+            } catch (Exception ex) {
+                toast("저장 실패: " + ex.getMessage());
+            }
+        }
+
+        private void saveAndShare(String name, String mime, byte[] data, String title) throws Exception {
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download");
+            ContentResolver cr = getContentResolver();
+            Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (uri == null) throw new IllegalStateException("파일을 만들 수 없습니다.");
+            try (OutputStream o = cr.openOutputStream(uri)) {
+                if (o == null) throw new IllegalStateException("파일을 열 수 없습니다.");
+                o.write(data);
+            }
+            toast("다운로드 폴더에 저장했습니다: " + name);
+            Intent share = new Intent(Intent.ACTION_SEND);
+            share.setType(mime);
+            share.putExtra(Intent.EXTRA_STREAM, uri);
+            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            runOnUiThread(() -> startActivity(Intent.createChooser(share, title)));
+        }
+
         /** 목록을 엑셀(.xlsx)로 '다운로드' 폴더에 저장하고 보내기 창 열기 */
         @JavascriptInterface
         public void exportXlsx(String query) {

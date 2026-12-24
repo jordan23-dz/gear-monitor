@@ -3,6 +3,7 @@ package kr.gearmonitor.core;
 import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -77,6 +78,14 @@ public final class Api {
                 case "/api/rules": return e.detector.config();
                 case "/api/progress": return e.progress;
                 case "/api/updates": return updStatus();
+                case "/api/report": {
+                    Map<String, Object> r = report(Json.str(qs.get("start"), ""), Json.str(qs.get("end"), ""));
+                    r.put("highlights", Report.highlights(r));
+                    List<Object> acts = Json.list(r.get("actions"));
+                    r.put("actions", acts.subList(Math.max(0, acts.size() - 200), acts.size()));
+                    r.put("high_list", new ArrayList<>());
+                    return r;
+                }
                 case "/api/blocklist": return st.blocklist();
                 case "/api/targets": return targets();
                 case "/api/channels": return channels();
@@ -166,6 +175,8 @@ public final class Api {
                 if (!changed.isEmpty()) e.saveConfig(e.cfg);
                 return Json.merge(Json.of("changed", changed), Settings.publicView(e.cfg));
             }
+            case "/api/records/import":
+                return Records.importData(e.store, Json.str(b.get("data"), ""), Json.str(b.get("user"), "담당자").isEmpty() ? "담당자" : Json.str(b.get("user"), "담당자"));
             case "/api/updates/check": {
                 // 휴대폰에서는 화면이 멈추지 않도록 백그라운드에서 확인하고, 화면은 checking이 끝날 때까지 다시 조회
                 String what = Json.str(b.get("what"), "all");
@@ -206,7 +217,8 @@ public final class Api {
         return Json.of("statuses", Store.STATUSES, "open_statuses", Store.OPEN_STATUSES, "categories", cats,
                 "levels", e.detector.config().get("levels"), "token", "", "origin", "", "app", true,
                 "schedule_hours", Json.map(e.cfg.get("schedule")).get("interval_hours"),
-                "sale_threshold", Json.num(e.detector.saleCfg().get("threshold"), 3));
+                "sale_threshold", Json.num(e.detector.saleCfg().get("threshold"), 3),
+                "platforms", Channels.names());
     }
 
     private Map<String, Object> targets() {
@@ -300,6 +312,34 @@ public final class Api {
         String t = o.toString().replace(",", "").trim();
         if (t.matches("-?\\d{1,15}")) return Long.parseLong(t);
         return o.toString();
+    }
+
+    private Map<String, Object> report(String start, String end) {
+        Map<String, String> names = new HashMap<>();
+        for (Map.Entry<String, Object> c : e.detector.categories().entrySet())
+            names.put(c.getKey(), Json.str(Json.map(c.getValue()).get("name"), c.getKey()));
+        return Report.compute(e.store, names, start, end, Channels.names());
+    }
+
+    /** 실적 보고서 엑셀: [파일 이름, 내용] */
+    public Object[] exportReport(String start, String end, String org) throws java.io.IOException {
+        Map<String, Object> r = report(start, end);
+        Map<String, String> names = new HashMap<>();
+        for (Map.Entry<String, Object> c : e.detector.categories().entrySet())
+            names.put(c.getKey(), Json.str(Json.map(c.getValue()).get("name"), c.getKey()));
+        r.put("dashboard", Report.dashboard(e.store, names, end, Channels.names()));
+        List<String[]> cats = new ArrayList<>();
+        for (Map.Entry<String, Object> c : e.detector.categories().entrySet())
+            cats.add(new String[]{c.getKey(), Json.str(Json.map(c.getValue()).get("name"), c.getKey())});
+        r.put("cross", Report.crosstab(e.store, cats, start, end, Channels.names()));
+        String o = org == null ? "" : org.trim();
+        if (o.length() > 40) o = o.substring(0, 40);
+        return new Object[]{Report.fileName(r), Report.buildXlsx(r, o)};
+    }
+
+    /** 처리 기록 파일(.gmdata) 내용 */
+    public byte[] exportRecords() {
+        return Records.export(e.store, "안드로이드", Json.str(e.detector.config().get("version"), ""));
     }
 
     public byte[] exportXlsx(String query) throws java.io.IOException {
