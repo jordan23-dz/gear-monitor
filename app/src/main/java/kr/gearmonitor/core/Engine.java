@@ -178,7 +178,12 @@ public final class Engine {
 
     @SuppressWarnings("unchecked")
     public Map<String, Object> analyze(String title, String desc, String platform, String seller) {
-        Map<String, Object> a = detector.analyze(title, desc, platform, seller);
+        return analyze(title, desc, platform, seller, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> analyze(String title, String desc, String platform, String seller, String url) {
+        Map<String, Object> a = detector.analyze(title, desc, platform, seller, url);
         List<String> ev = (List<String>) a.get("sale_evidence");
         int score = Json.num(a.get("score"), 0);
         if (score < minScore()) {
@@ -197,7 +202,7 @@ public final class Engine {
     /** 한 건 처리: {id 또는 null, isNew, analysis} */
     public Object[] process(Map<String, Object> item, boolean force) {
         Map<String, Object> a = analyze(Json.str(item.get("title"), ""), Json.str(item.get("description"), ""),
-                Json.str(item.get("platform"), null), (String) item.get("seller"));
+                Json.str(item.get("platform"), null), (String) item.get("seller"), Json.str(item.get("url"), null));
         if (!force) {
             if (store.isBlocked(Json.str(item.get("url"), ""))) { skippedExcluded++; return new Object[]{null, false, a}; }
             if (Json.num(a.get("score"), 0) < minScore()) return new Object[]{null, false, a};
@@ -236,7 +241,7 @@ public final class Engine {
         try {
             for (Map<String, Object> r : store.allRows()) {
                 Map<String, Object> a = analyze(Json.str(r.get("title"), ""), Json.str(r.get("description"), ""),
-                        Json.str(r.get("platform"), null), (String) r.get("seller"));
+                        Json.str(r.get("platform"), null), (String) r.get("seller"), Json.str(r.get("url"), null));
                 store.updateAnalysis(((Number) r.get("id")).longValue(), a, Text.fingerprint(Json.str(r.get("title"), "")));
                 n++;
             }

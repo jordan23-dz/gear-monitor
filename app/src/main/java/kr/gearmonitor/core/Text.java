@@ -83,6 +83,19 @@ public final class Text {
     }
 
     /** 파이썬의 html.unescape(re.sub('<[^>]+>','',t)).strip() 에 해당 */
+    /** 파이썬 str.strip()과 같게 앞뒤 공백(유니코드 포함) 제거 */
+    public static String pyStrip(String t) {
+        if (t == null) return "";
+        int a = 0, b = t.length();
+        while (a < b && isPySpace(t.charAt(a))) a++;
+        while (b > a && isPySpace(t.charAt(b - 1))) b--;
+        return t.substring(a, b);
+    }
+
+    private static boolean isPySpace(char c) {
+        return Character.isWhitespace(c) || Character.isSpaceChar(c) || c == '\u001c' || c == '\u001d' || c == '\u001e' || c == '\u001f' || c == '\u0085';
+    }
+
     public static String stripTags(String t) {
         if (t == null) return "";
         String s = TAG.matcher(t).replaceAll("");

@@ -155,6 +155,15 @@ public final class Store {
         return n;
     }
 
+    /** 처리 기록 가져오기 뒤: 제외 목록을 다시 읽고 적용 */
+    public synchronized int refreshBlocklist() {
+        loadBlocklist();
+        return applyBlocklist();
+    }
+
+    /** 처리 기록 내보내기·가져오기용 */
+    public Db db() { return db; }
+
     public List<Map<String, Object>> blocklist() { return db.query("SELECT * FROM blocklist ORDER BY id DESC"); }
 
     public String metaGet(String k) {
@@ -236,7 +245,7 @@ public final class Store {
 
     public boolean hasUnjudged() { return count("SELECT COUNT(*) c FROM listings WHERE sale IS NULL") > 0; }
 
-    public List<Map<String, Object>> allRows() { return db.query("SELECT id, title, description, platform, seller FROM listings"); }
+    public List<Map<String, Object>> allRows() { return db.query("SELECT id, title, description, platform, seller, url FROM listings"); }
 
     /** 알림을 아직 보내지 않은 새 고위험 판매글 */
     public List<Map<String, Object>> unnotifiedHigh() {

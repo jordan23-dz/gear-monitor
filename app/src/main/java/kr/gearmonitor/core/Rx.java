@@ -12,6 +12,8 @@ public final class Rx {
     private Rx() {}
 
     public static final int UNICODE = detect();
+    /** 파이썬 re.I 와 같게: 대소문자 무시(유니코드 포함) */
+    public static final int I = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
 
     private static int detect() {
         try {

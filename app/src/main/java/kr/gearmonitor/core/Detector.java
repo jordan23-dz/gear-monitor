@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  */
 public final class Detector {
     /** 탐지 방식이 바뀌면 올림 → 기존 데이터 자동 재판별 */
-    public static final String ANALYZER_VERSION = "4-name-review";
+    public static final String ANALYZER_VERSION = "6-desc-cut";
 
     private static final int U = Rx.UNICODE;
     private static final int UI = U | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
@@ -77,6 +77,10 @@ public final class Detector {
     private Map<String, Object> nameCfg;
     private List<Term> nameTerms = new ArrayList<>();
     private final List<Pattern> nickRes = new ArrayList<>();
+    private final List<Pattern> nlUrl = new ArrayList<>(), nlTitle = new ArrayList<>(), descCut = new ArrayList<>(), catTail = new ArrayList<>();
+    private final Set<String> catPlatforms = new HashSet<>();
+    private Pattern catRe;
+    private boolean catNoDesc;
     private String rulesText;
 
     public Detector(String rulesJson) { load(rulesJson); }
@@ -125,6 +129,18 @@ public final class Detector {
         weak = new HashSet<>();
         for (String w : Json.strings(saleCfg.get("not_strong_terms"))) weak.add(Text.clean(w));
         reviewTitle = spaced(Json.strings(saleCfg.get("review_title_terms")));
+        // 판매글 하나가 아닌 페이지(상점·카테고리·검색·커뮤니티)
+        Map<String, Object> nl = Json.map(saleCfg.get("non_listing"));
+        nlUrl.clear(); nlTitle.clear(); descCut.clear(); catTail.clear(); catPlatforms.clear();
+        for (String x : Json.strings(nl.get("url_patterns"))) nlUrl.add(Pattern.compile(x, U | Rx.I));
+        for (String x : Json.strings(nl.get("title_patterns"))) nlTitle.add(Pattern.compile(x, U | Rx.I));
+        for (String x : Json.strings(saleCfg.get("description_cut"))) descCut.add(Pattern.compile(x, U | Rx.I));
+        // 쇼핑몰 검색 카테고리 꼬리표(' - 격리박스/치어망')
+        Map<String, Object> cs = Json.map(saleCfg.get("category_suffix"));
+        catPlatforms.addAll(Json.strings(cs.get("platforms")));
+        for (String x : Json.strings(cs.get("strip_patterns"))) catTail.add(Pattern.compile(x, U));
+        catRe = Pattern.compile("\\s-\\s*([^-]{1," + Json.num(cs.get("max_len"), 20) + "})$", U);
+        catNoDesc = Json.bool(cs.get("ignore_description"), false);
         // 이름(판매자·작성자·블로그·카페)에 어구 명칭이 들어간 글
         nameCfg = Json.map(cfg.get("name_filter"));
         List<String> nt = new ArrayList<>();
@@ -144,8 +160,8 @@ public final class Detector {
         String suf = alts(Json.strings(nameCfg.get("nick_suffixes")));
         String lab = alts(Json.strings(nameCfg.get("nick_labels")));
         nickRes.clear();
-        nickRes.add(Pattern.compile("[^\\s\\[\\]()<>【】]*" + G + "[^\\s\\[\\]()<>【】]*?(?:\\s?님|" + suf + ")(?=$|[\\s,.!?~^/|:\\]\\)】>])", U));
-        nickRes.add(Pattern.compile("(?:" + lab + ")\\s*[:：]?\\s*[^\\s]*" + G + "[^\\s]*", U));
+        nickRes.add(Pattern.compile("[^\\s\\[\\]()<>【】]*" + G + "[^\\s\\[\\]()<>【】]*?(?:\\s?님|" + suf + ")(?=$|의|[\\s,.!?~^/|:\\]\\)】>])", U));
+        nickRes.add(Pattern.compile("(?:" + lab + ")\\s*[)\\]]?\\s*[:：]?\\s*[^\\s]*" + G + "[^\\s]*", U));
         nickRes.add(Pattern.compile("[^\\s\\[\\]()<>【】]*" + G + "[^\\s\\[\\]()<>【】]*의\\s*(?:블로그|포스트|카페|채널|티스토리|유튜브|이야기|일기|일상|낚시|해루질|바다|캠핑)", U));
     }
 
@@ -328,11 +344,48 @@ public final class Detector {
     }
 
     // ---------------- 탐지 ----------------
+    /** 쇼핑몰 제목 → {상품명, 검색 카테고리}. 해당 플랫폼이 아니거나 카테고리가 없으면 {제목, ""} */
+    public String[] splitCategory(String title, String platform) {
+        if (platform == null || !catPlatforms.contains(platform)) return new String[]{title, ""};
+        String t = title == null ? "" : title;
+        for (Pattern p : catTail) t = p.matcher(t).replaceAll("");
+        t = Text.pyStrip(t);
+        Matcher m = catRe.matcher(t);
+        if (!m.find()) return new String[]{t, ""};
+        return new String[]{Text.pyStrip(t.substring(0, m.start())), Text.pyStrip(m.group(1))};
+    }
+
+    /** 판매글 하나가 아닌 페이지면 이유, 아니면 "" */
+    public String nonListing(String title, String url) {
+        String u = url == null ? "" : url;
+        if (!u.isEmpty()) for (Pattern p : nlUrl) if (p.matcher(u).find()) return "상점·카테고리·검색·커뮤니티 페이지(주소 기준)";
+        for (Pattern p : nlTitle) if (p.matcher(title == null ? "" : title).find()) return "상점·카테고리·검색·커뮤니티 페이지(제목 기준)";
+        return "";
+    }
+
+    /** 설명 속 '이 상품과 비슷해요'·'추천 상품' 같은 다른 상품 목록부터 뒤는 버림 */
+    public String cutDescription(String d) {
+        d = d == null ? "" : d;
+        for (Pattern p : descCut) {
+            Matcher m = p.matcher(d);
+            if (m.find()) d = d.substring(0, m.start());
+        }
+        return d;
+    }
+
     public Map<String, Object> analyze(String title, String description, String platform, String seller) {
+        return analyze(title, description, platform, seller, null);
+    }
+
+    public Map<String, Object> analyze(String title, String description, String platform, String seller, String url) {
         title = title == null ? "" : title;
-        description = description == null ? "" : description;
+        description = cutDescription(description);
         List<String> sellerRemoved = new ArrayList<>();
-        String[] g = stripSeller(title, description, platform, seller, sellerRemoved);
+        // 쇼핑몰 검색 카테고리 꼬리표는 상품명이 아님
+        String[] pc = splitCategory(title, platform);
+        String cat = pc[1];
+        String descForGear = (catNoDesc && platform != null && catPlatforms.contains(platform)) ? "" : description;
+        String[] g = stripSeller(pc[0], descForGear, platform, seller, sellerRemoved);
         // 글 속 닉네임·호칭(빠라뽕님, 작살왕, 닉네임: 빠라뽕 …)도 뺌
         List<String> nick = new ArrayList<>();
         g[0] = stripNicknames(g[0], nick);
@@ -404,8 +457,9 @@ public final class Detector {
 
         int penalty = 0;
         List<Map<String, Object>> excluded = new ArrayList<>();
+        String sqEx = cat.isEmpty() ? sq : Text.squash(Text.clean(text + " " + cat));  // 제외어는 검색 카테고리까지 봄
         for (int k = 0; k < excl.size(); k++) {
-            List<String> h = hits(exclTerms.get(k), sq);
+            List<String> h = hits(exclTerms.get(k), sqEx);
             if (!h.isEmpty()) {
                 int p = Json.num(excl.get(k).get("penalty"), 0);
                 penalty += p;
@@ -432,6 +486,13 @@ public final class Detector {
         // (쇼핑·거래 플랫폼은 상점 이름만 빼고 상품명으로 판단)
         boolean shop = platform != null && Json.strings(Json.map(saleCfg.get("platform_bonus")).get("platforms")).contains(platform);
         List<String> nameHit = Json.bool(nameCfg.get("exclude_if_name_has_gear_term"), true) && !shop ? nameHasGear(seller) : new ArrayList<>();
+        String nlWhy = nonListing(title, url);
+        if (!nlWhy.isEmpty()) {
+            si[0] = "비판매";
+            @SuppressWarnings("unchecked") List<String> ev = new ArrayList<>((List<String>) si[2]);
+            ev.add("판매글 하나가 아닌 페이지: " + nlWhy);
+            si[2] = ev;
+        }
         if (!nameHit.isEmpty()) {
             si[0] = "비판매";
             @SuppressWarnings("unchecked") List<String> ev = new ArrayList<>((List<String>) si[2]);
