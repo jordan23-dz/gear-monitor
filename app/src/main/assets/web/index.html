@@ -27,6 +27,15 @@ nav button{border:0;background:none;padding:8px 12px;border-radius:8px;cursor:po
 nav button.on{background:var(--accent-weak);color:var(--accent);font-weight:600}
 nav{align-items:center}
 .credit{font-size:11px;color:var(--muted);margin:6px 0 0}
+.rptbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.rptbar label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text2);margin:0}
+.rptbar input{width:auto}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--surface);padding:7px 12px;font-size:13px;cursor:pointer;color:var(--text);border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--accent);color:#fff}
+.rphl{margin:4px 0 0;padding-left:18px;line-height:1.8;font-size:14px}
+@media (max-width:760px){.seg{flex-wrap:wrap}.rptbar label{width:100%}}
 .updgrid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 @media (max-width:760px){.updgrid{grid-template-columns:1fr}}
 .updgrid h4{margin:0 0 8px;font-size:13px}
@@ -41,6 +50,7 @@ nav{align-items:center}
 .spacer{flex:1}
 .btn{border:1px solid var(--line);background:var(--surface);padding:7px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
 .btn:hover{border-color:var(--muted)}
+a.btn{display:inline-block;text-decoration:none;color:inherit}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .btn:disabled{opacity:.5;cursor:default}
 main{padding:20px 24px 60px;max-width:1500px;margin:0 auto}
@@ -55,6 +65,7 @@ main{padding:20px 24px 60px;max-width:1500px;margin:0 auto}
 .card h3{margin:0 0 10px;font-size:13px;font-weight:600}
 .hbar{display:grid;grid-template-columns:110px 1fr 40px;align-items:center;gap:8px;margin:5px 0;font-size:12px;cursor:pointer;padding:2px 0;border-radius:4px}
 .hbar:hover{background:var(--accent-weak)}
+.hbar.zero .nm,.hbar.zero .n{color:var(--muted)}
 .hbar .track{height:10px;position:relative}
 .hbar .fill{height:10px;background:var(--bar);border-radius:0 4px 4px 0;min-width:2px}
 .hbar .n{text-align:right;font-variant-numeric:tabular-nums;color:var(--text2)}
@@ -215,6 +226,7 @@ html.app .desk-only{display:none!important}
   <nav>
     <button data-page="list" class="on">탐지 목록</button>
     <button data-page="targets">단속 대상</button>
+    <button data-page="report">실적 보고</button>
     <button data-page="channels">점검 채널</button>
     <button data-page="add">수동 등록</button>
     <button data-page="rules">탐지 규칙</button>
@@ -389,6 +401,17 @@ html.app .desk-only{display:none!important}
     <label class="chk" style="margin-top:6px"><input type="checkbox" id="sNotify"> 새 고위험 판매글이 잡히면 알림</label>
     <p style="margin-top:14px"><button class="btn" id="sDemo">샘플 데이터 넣기</button> <span class="note">체험·교육용 가상 판매글 20여 건</span></p>
   </div>
+  <div class="card form" style="margin-top:16px" id="recCard">
+    <h3>처리 기록 주고받기 <span class="note">다른 직원·PC·휴대폰과 한 번에 넘겨주기</span></h3>
+    <p class="note" style="margin:0 0 12px">판매글·판정·처리 상태·처리 이력·제외 목록만 담은 파일 하나(<code>GearMonitor-처리기록-날짜.gmdata</code>)를 만듭니다.
+      API 키나 설정, 증거 파일은 들어가지 않습니다. 메일·메신저·USB로 보내면 되고, PC와 휴대폰 앱이 같은 파일을 씁니다.</p>
+    <div class="actions" style="flex-wrap:wrap;gap:8px">
+      <button class="btn primary" id="recExport">처리 기록 내보내기</button>
+      <label class="btn" style="cursor:pointer">가져오기<input type="file" id="recFile" accept=".gmdata,application/json,application/octet-stream" style="display:none"></label>
+      <span class="note" id="recMsg" style="align-self:center"></span>
+    </div>
+    <p class="note" style="margin-top:10px">가져올 때 이미 가진 글과 겹치면 <b>처리 상태가 더 최근에 바뀐 쪽</b>을 남기고 처리 이력은 합칩니다. 여러 사람의 파일을 차례로 가져와 합칠 수 있습니다.</p>
+  </div>
   <div class="card form" style="margin-top:16px" id="updCard">
     <h3>자동 업데이트 <span class="note">탐지 규칙 · 단속 근거 법령</span></h3>
     <div class="updgrid">
@@ -434,6 +457,31 @@ html.app .desk-only{display:none!important}
     키는 <span class="desk-only">이 PC의 설정 파일에만 저장됩니다: <code id="sPath"></code></span><span class="app-only-i">이 휴대폰 안에만 저장됩니다.</span>
     <span class="app-only-i note" id="appVer"></span></p>
     <p class="credit">제작자 : 지민근</p>
+  </div>
+</section>
+
+<section class="page" id="page-report">
+  <div class="card form">
+    <h3>실적 보고서 <span class="note">기간을 고르고 엑셀로 받아 보고에 쓰세요</span></h3>
+    <div class="rptbar">
+      <div class="seg" id="rpPreset">
+        <button data-p="this_month" class="on">이번 달</button><button data-p="last_month">지난 달</button>
+        <button data-p="this_q">이번 분기</button><button data-p="last_q">지난 분기</button>
+        <button data-p="this_year">올해</button><button data-p="last_year">작년</button>
+      </div>
+      <label>시작 <input type="date" id="rpStart"></label>
+      <label>종료 <input type="date" id="rpEnd"></label>
+      <label>기관명(선택) <input id="rpOrg" placeholder="예: ○○어업관리단" style="width:170px"></label>
+      <button class="btn primary" id="rpXlsx">엑셀 보고서 받기</button>
+    </div>
+    <p class="note" style="margin-top:8px">기간 안에 <b>처음 탐지된 판매글</b>과, 그 기간에 기록된 <b>조치(차단요청·차단완료·수사의뢰)</b>를 셉니다.
+      엑셀 첫 장은 한눈에 보는 <b>실적 대시보드</b>(핵심 지표 · 이번 달 vs 지난 달 · 상위 5 · 최근 12개월)이고, 뒤에 보고요약 · 월별 추이 · 플랫폼별 · 어구 유형별 · 월별·연도별 플랫폼×어구 교차표 · 처리 현황 · 조치 내역 · 고위험 목록이 이어집니다.</p>
+  </div>
+  <div class="kpis" id="rpKpis" style="margin-top:16px"></div>
+  <div class="card" style="margin-top:0"><h3>보고 요약</h3><ul class="rphl" id="rpHl"></ul></div>
+  <div class="two" style="margin-top:16px">
+    <div class="card"><h3>월별 추이</h3><table><thead><tr><th>월</th><th class="num">탐지</th><th class="num">고위험</th><th class="num">차단요청</th><th class="num">차단완료</th><th class="num">수사의뢰</th></tr></thead><tbody id="rpMonth"></tbody></table></div>
+    <div class="card"><h3>플랫폼별</h3><table><thead><tr><th>플랫폼</th><th class="num">탐지</th><th class="num">고위험</th><th class="num">조치 완료</th><th class="num">완료율</th></tr></thead><tbody id="rpPlat"></tbody></table></div>
   </div>
 </section>
 
@@ -522,11 +570,16 @@ async function loadStats(){
 
   const hbars = (rows, key) => {
     const max = Math.max(1, ...rows.map(r=>r.n));
-    return rows.length ? rows.map(r=>`<div class="hbar" data-k="${esc(key)}" data-v="${esc(r.key)}" data-tip="${esc(r.label)}: ${r.n}건${r.extra||""}">
-      <span class="nm">${esc(r.label)}</span><span class="track"><span class="fill" style="display:block;width:${r.n/max*100}%"></span></span><span class="n">${r.n}</span></div>`).join("")
+    return rows.length ? rows.map(r=>`<div class="hbar${r.n?"":" zero"}" data-k="${esc(key)}" data-v="${esc(r.key)}" data-tip="${esc(r.label)}: ${r.n}건${r.extra||""}">
+      <span class="nm">${esc(r.label)}</span><span class="track">${r.n?`<span class="fill" style="display:block;width:${r.n/max*100}%"></span>`:""}</span><span class="n">${r.n}</span></div>`).join("")
       : `<div class="note">아직 데이터가 없습니다.</div>`;
   };
-  $("#chPlatform").innerHTML = hbars(s.by_platform.slice(0,10).map(p=>({key:p.platform,label:p.platform,n:p.n,extra:` · 고위험 ${p.high||0} · 차단 ${p.blocked||0}`})), "platform");
+  // 점검 채널 전부(0건 포함) + 그 밖에 탐지된 플랫폼(웹문서·수동 등록 등)을 모두 표시
+  const pmap = Object.fromEntries(s.by_platform.map(p=>[p.platform,p]));
+  const pnames = [...(META.platforms||[]), ...s.by_platform.map(p=>p.platform).filter(n=>!(META.platforms||[]).includes(n))];
+  const prow = pnames.map(n=>{ const p = pmap[n] || {n:0}; return {key:n,label:n,n:p.n||0,extra:` · 고위험 ${p.high||0} · 차단 ${p.blocked||0}`}; })
+    .sort((a,b)=>b.n-a.n);
+  $("#chPlatform").innerHTML = s.by_platform.length ? hbars(prow, "platform") : hbars([], "platform");
   $("#chCategory").innerHTML = hbars(Object.entries(s.by_category).sort((a,b)=>b[1]-a[1]).map(([c,n])=>({key:c,label:catName(c),n})), "category");
   document.querySelectorAll(".hbar").forEach(el => el.onclick = () => applyFilter({[el.dataset.k]: el.dataset.v}));
 
@@ -585,6 +638,67 @@ function renderRows(){
 }
 function updateBulk(){ $("#bulk").classList.toggle("on", SELECTED.size>0); $("#bulkN").textContent = SELECTED.size; $("#checkAll").checked = SELECTED.size && SELECTED.size === ITEMS.length; }
 
+// ---------- 쿠팡 차단 예방 ----------
+// 쿠팡은 짧은 시간에 상품 페이지를 많이 열면 그 인터넷 주소(IP)를 한동안 막습니다("사용권한이 없습니다").
+// 그래서 쿠팡 링크는 일정 간격·횟수 안에서만 열고, 모바일 주소(앱으로 열림)·주소 복사·다른 곳에서 찾기를 함께 제공합니다.
+const CP = {gap: 20, win: 30, max: 12};   // 20초 간격, 30분에 12건까지
+function cpId(url){ const m = String(url||"").match(/coupang\.com\/(?:vp|vm)\/products\/(\d+)/); return m ? m[1] : null; }
+function isCoupang(url){ return /(^|\.)coupang\.com/i.test((()=>{ try { return new URL(url).hostname; } catch(e) { return ""; } })()); }
+function cpUrls(url){
+  const id = cpId(url); if (!id) return {pc: url, mobile: url};
+  const q = (()=>{ try { const u = new URL(url); const k = ["itemId","vendorItemId"].map(n=>u.searchParams.get(n)?`${n}=${u.searchParams.get(n)}`:"").filter(Boolean).join("&"); return k ? "?" + k : ""; } catch(e) { return ""; } })();
+  return {pc: `https://www.coupang.com/vp/products/${id}${q}`, mobile: `https://m.coupang.com/vm/products/${id}${q}`};
+}
+function cpLog(){ try { return JSON.parse(localStorage.getItem("gm_cp_open") || "[]"); } catch(e) { return []; } }
+function cpSave(a){ try { localStorage.setItem("gm_cp_open", JSON.stringify(a)); } catch(e) {} }
+function cpMode(v){ if (v !== undefined) { store("gm_cp_mode", v); return v; } return store("gm_cp_mode") || "mobile"; }
+// 열어도 되면 null, 아니면 기다려야 하는 이유
+function cpCheck(){
+  const now = Date.now(), recent = cpLog().filter(t => now - t < CP.win * 60000);
+  const last = recent.length ? Math.max(...recent) : 0;
+  if (last && now - last < CP.gap * 1000) return `쿠팡 차단 예방: ${Math.ceil((CP.gap*1000 - (now-last))/1000)}초 뒤에 다시 눌러 주세요. (쿠팡은 연달아 열면 접속을 막습니다)`;
+  if (recent.length >= CP.max) { const wait = Math.ceil((Math.min(...recent) + CP.win*60000 - now) / 60000); return `쿠팡 차단 예방: ${CP.win}분 동안 ${CP.max}건을 열었습니다. ${wait}분 뒤에 다시 열 수 있어요. 급하면 '주소 복사'로 휴대폰(데이터)에서 여세요.`; }
+  return null;
+}
+function cpMark(){ const now = Date.now(); cpSave(cpLog().filter(t => now - t < CP.win*60000).concat([now])); }
+function cpRemain(){ const now = Date.now(); return Math.max(0, CP.max - cpLog().filter(t => now - t < CP.win*60000).length); }
+// 모든 판매글 링크는 이걸 거쳐 엶. 쿠팡이 아니면 그대로 열림
+function guardOpen(url, ev){
+  if (!isCoupang(url)) return true;
+  if (ev) ev.preventDefault();
+  const why = cpCheck();
+  if (why) { toast(why); cpNote(why); return false; }
+  cpMark();
+  const u = cpMode() === "mobile" ? cpUrls(url).mobile : cpUrls(url).pc;
+  if (APP && window.GearApp.openUrl) window.GearApp.openUrl(u); else window.open(u, "_blank", "noopener");
+  cpNote(`열었습니다(${cpMode()==="mobile"?"모바일 주소":"PC 주소"}). 30분 안에 ${cpRemain()}건 더 열 수 있습니다.`);
+  return false;
+}
+function cpOpen(url, mode){ const keep = cpMode(); cpMode(mode); guardOpen(url); cpMode(keep); }
+function cpNote(msg){ const n = $("#cpNote"); if (n) n.textContent = msg; }
+async function copyText(t){
+  try { await navigator.clipboard.writeText(t); toast("주소를 복사했습니다. 카카오톡 '나에게 보내기' 등으로 휴대폰에 보내 데이터로 여세요."); }
+  catch(e) { const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); toast("주소를 복사했습니다."); } catch(_) { prompt("이 주소를 복사하세요", t); } a.remove(); }
+}
+function coupangBox(d){
+  if (!d.url || !isCoupang(d.url)) return "";
+  const u = cpUrls(d.url), q = encodeURIComponent(String(d.title||"").replace(/\s-\s[^-]{1,20}$/, "").slice(0, 60));
+  const m = cpMode();
+  return `<div class="sec"><h4>쿠팡 열기 (차단 예방)</h4>
+    <div class="actions">
+      <button class="btn" onclick="cpOpen('${esc(d.url)}','mobile')">모바일 주소로 열기</button>
+      <button class="btn" onclick="cpOpen('${esc(d.url)}','pc')">PC 주소로 열기</button>
+      <button class="btn" onclick="copyText('${esc(u.mobile)}')">주소 복사</button>
+      <a class="btn" href="https://search.shopping.naver.com/search/all?query=${q}" target="_blank" rel="noopener">네이버쇼핑에서 찾기</a>
+    </div>
+    <div class="note" style="margin-top:6px">위 URL을 누르면 <label><select onchange="cpMode(this.value);toast('저장했습니다')">
+      <option value="mobile"${m==="mobile"?" selected":""}>모바일 주소</option><option value="pc"${m==="pc"?" selected":""}>PC 주소</option></select></label>로 엽니다.
+      쿠팡은 짧은 시간에 여러 상품을 열면 그 인터넷 주소를 몇 시간~하루 막으므로, ${CP.gap}초 간격·${CP.win}분에 ${CP.max}건까지만 열리게 했습니다.
+      "사용권한이 없습니다"가 뜨면 '주소 복사'로 휴대폰에 보내 와이파이를 끄고(데이터로) 열거나 쿠팡 앱에서 보세요.</div>
+    <div class="note" id="cpNote" style="margin-top:4px;font-weight:600">지금 30분 안에 ${cpRemain()}건 더 열 수 있습니다.</div>
+  </div>`;
+}
+
 // ---------- 상세 ----------
 async function openItem(id){
   const d = await api("/api/listings/" + id);
@@ -597,12 +711,13 @@ async function openItem(id){
     <div class="bd">
       ${d.relist_parent?`<div class="sec legal" style="color:var(--crit)">⚠ 차단 후 재등록 의심 — 이전 게시물 #${d.relist_parent.id} (${esc(d.relist_parent.status)}): ${esc(d.relist_parent.title)}</div>`:""}
       <div class="sec"><h4>판매 정보</h4><div class="kv">
-        <div>URL</div><div style="word-break:break-all">${d.url?`<a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.url)}</a>`:"-"}</div>
+        <div>URL</div><div style="word-break:break-all">${d.url?`<a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer" onclick="return guardOpen(this.href, event)">${esc(d.url)}</a>`:"-"}</div>
         <div>판매자</div><div>${esc(d.seller||"-")}</div><div>가격</div><div>${won(d.price)}</div>
         <div>검색어</div><div>${esc(d.query||"-")}</div>
         <div>최초 탐지</div><div>${esc(d.first_seen)}</div><div>최근 확인</div><div>${esc(d.last_seen)} (${d.seen_count}회)</div>
         ${d.description?`<div>설명</div><div>${esc(d.description).slice(0,400)}</div>`:""}
       </div></div>
+      ${coupangBox(d)}
       <div class="sec"><h4>목록에서 빼기</h4>
         ${d.excluded?`<div class="note">이 글은 제외 목록에 있어 숨겨져 있습니다. '탐지 규칙' 메뉴의 제외 목록에서 되돌릴 수 있습니다.</div>`:
         `<div class="actions"><button class="btn" onclick="excludeItem(${d.id},'post')">이 글 제외</button>
@@ -713,6 +828,63 @@ $("#sTest").onclick = async () => {
   catch(e){ $("#sMsg").textContent = "시험 실패: " + e.message; }
   $("#sTest").disabled = false;
 };
+// ---------- 실적 보고 ----------
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+function presetRange(p){
+  const t = new Date(), y = t.getFullYear(), m = t.getMonth(), q = Math.floor(m/3);
+  const r = {this_month:[new Date(y,m,1), t], last_month:[new Date(y,m-1,1), new Date(y,m,0)],
+    this_q:[new Date(y,q*3,1), t], last_q:[new Date(y,q*3-3,1), new Date(y,q*3,0)],
+    this_year:[new Date(y,0,1), t], last_year:[new Date(y-1,0,1), new Date(y-1,11,31)]}[p];
+  return r.map(ymd);
+}
+function setPreset(p){
+  document.querySelectorAll("#rpPreset button").forEach(b=>b.classList.toggle("on", b.dataset.p===p));
+  const [a,b] = presetRange(p); $("#rpStart").value = a; $("#rpEnd").value = b; loadReport();
+}
+document.querySelectorAll("#rpPreset button").forEach(b => b.onclick = () => setPreset(b.dataset.p));
+["#rpStart","#rpEnd"].forEach(s => $(s).onchange = () => { document.querySelectorAll("#rpPreset button").forEach(b=>b.classList.remove("on")); loadReport(); });
+try { $("#rpOrg").value = localStorage.getItem("gm_report_org") || ""; } catch(e) {}
+$("#rpOrg").onchange = () => { try { localStorage.setItem("gm_report_org", $("#rpOrg").value.trim()); } catch(e) {} };
+const rpq = () => qs({start: $("#rpStart").value, end: $("#rpEnd").value, org: $("#rpOrg").value.trim()});
+async function loadReport(){
+  if (!$("#rpStart").value) { const [a,b] = presetRange("this_month"); $("#rpStart").value = a; $("#rpEnd").value = b; }
+  let r; try { r = await api("/api/report?" + rpq()); } catch(e) { $("#rpHl").innerHTML = `<li>${esc(e.message)}</li>`; return; }
+  const s = r.summary;
+  const k = [["판매글 탐지", s.detected, "기간 중 처음 탐지"], ["고위험", s.high, "위험도 높음"],
+    ["차단요청", s.act_request, "기간 중 조치"], ["차단완료", s.act_blocked, "기간 중 조치"],
+    ["수사의뢰", s.act_referred, "기간 중 조치"], ["조치 완료율", (s.done_rate*100).toFixed(1)+"%", `미처리 ${s.open.toLocaleString()}건`]];
+  $("#rpKpis").innerHTML = k.map(([l,v,h])=>`<div class="kpi" style="cursor:default"><div class="l">${l}</div><div class="v">${typeof v==="number"?v.toLocaleString():v}</div><div class="h">${h}</div></div>`).join("");
+  $("#rpHl").innerHTML = r.highlights.map(x=>`<li>${esc(x)}</li>`).join("");
+  $("#rpMonth").innerHTML = r.monthly.map(m=>`<tr><td>${m.month.replace("-",".")}</td><td class="num">${m.detected}</td><td class="num">${m.high}</td><td class="num">${m["차단요청"]}</td><td class="num">${m["차단완료"]}</td><td class="num">${m["수사의뢰"]}</td></tr>`).join("");
+  $("#rpPlat").innerHTML = r.platforms.length ? r.platforms.map(p=>`<tr><td>${esc(p.platform)}</td><td class="num">${p.detected}</td><td class="num">${p.high}</td><td class="num">${p.done}</td><td class="num">${(p.rate*100).toFixed(1)}%</td></tr>`).join("")
+    : `<tr><td colspan="5" class="note">기간 중 탐지된 판매글이 없습니다.</td></tr>`;
+}
+$("#rpXlsx").onclick = () => {
+  if (!$("#rpStart").value || !$("#rpEnd").value) return toast("기간을 고르세요.");
+  if (APP) return window.GearApp.exportReport($("#rpStart").value, $("#rpEnd").value, $("#rpOrg").value.trim());
+  location.href = "/api/report.xlsx?" + rpq();
+};
+
+// ---------- 처리 기록 내보내기·가져오기 ----------
+$("#recExport").onclick = () => {
+  if (APP) return window.GearApp.exportRecords();
+  location.href = "/api/records/export";
+  $("#recMsg").textContent = "다운로드 폴더에 저장됩니다.";
+};
+if (APP) $("#recFile").removeAttribute("accept");  // 휴대폰 파일 선택 창에서 .gmdata가 가려지지 않게
+$("#recFile").onchange = async () => {
+  const f = $("#recFile").files[0]; $("#recFile").value = "";
+  if (!f) return;
+  if (!/\.gmdata$/i.test(f.name) && !confirm(`'${f.name}'은(는) .gmdata 파일이 아닙니다. 그래도 가져올까요?`)) return;
+  $("#recMsg").textContent = "가져오는 중…";
+  try {
+    const r = await api("/api/records/import", {data: await f.text(), user: $("#user").value.trim() || "담당자"});
+    const m = `${r.total}건 확인 · 새 글 ${r.added}건 추가 · 처리 상태 ${r.updated}건 갱신` +
+      (r.kept ? ` · 내 쪽이 더 최근이라 유지 ${r.kept}건` : "") + (r.blocks_added ? ` · 제외 주소 ${r.blocks_added}개 추가` : "");
+    $("#recMsg").textContent = m; toast("가져오기 완료 · " + m); refresh();
+  } catch(e) { $("#recMsg").textContent = "가져오기 실패: " + e.message; toast("가져오기 실패: " + e.message); }
+};
+
 // ---------- 자동 업데이트(규칙·법령) ----------
 let UPD = null;
 function renderUpdBanner(u){
@@ -928,6 +1100,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   if (b.dataset.page === "channels") loadChannels();
   if (b.dataset.page === "targets") loadTargets();
   if (b.dataset.page === "settings") { loadSettings(); loadUpd(); }
+  if (b.dataset.page === "report") loadReport();
 });
 ["#fq"].forEach(s => { let h; $(s).oninput = () => { clearTimeout(h); h = setTimeout(()=>loadList(), 250); }; });
 ["#fplatform","#fcategory","#flevel","#fstatus","#fsale","#fsort","#frelist"].forEach(s => $(s).onchange = () => loadList());
